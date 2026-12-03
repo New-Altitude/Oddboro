@@ -73,18 +73,17 @@ export function settle(d: Draft, threadId: number, now: Date): void {
     .flatMap((f) => (f.run.is === 'ended' ? [{ id: f.id, ...f.run }] : []))
     .sort((a, b) => b.doneAt.getTime() - a.doneAt.getTime() || b.id - a.id)[0];
   const holderId = pending?.staffId ?? t.hubId;
-  if (
-    pending ||
-    t.park.on !== 'none' ||
-    !last ||
-    last.outcome === 'waiting' ||
-    raisedOpen(d.rows, threadId)
-  ) {
+  // What keeps a thread open is what will move it: a run to come, a park, or something it
+  // raised still on the owner's desk, "however the hub's last run ended". A run that ended
+  // waiting with nothing raised waits on nothing, and nothing would ever end the thread, which
+  // read "under way" for good (NEW-1705). So it ends as done.
+  if (pending || t.park.on !== 'none' || !last || raisedOpen(d.rows, threadId)) {
     if (holderId !== t.holderId) putAll(d, [{ table: 'threads', row: { ...t, holderId } }]);
     return;
   }
+  const status = last.outcome === 'waiting' ? 'done' : last.outcome;
   const { status: _, park: __, ...base } = t;
-  putAll(d, [{ table: 'threads', row: { ...base, holderId, status: last.outcome, endedAt: now } }]);
+  putAll(d, [{ table: 'threads', row: { ...base, holderId, status, endedAt: now } }]);
 }
 
 type RunColumns = Omit<FollowUpBase, 'id' | 'createdAt'>;
