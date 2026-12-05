@@ -22,6 +22,7 @@
     <nav class="flex flex-wrap items-center gap-x-6 gap-y-2" aria-label="Footer">
       <a href="/releases/" class={link}>Releases</a>
       <a href="/privacy/" class={link}>Privacy</a>
+      <a href="/privacy/audit/" class={link}>Privacy audit</a>
       <a href="/terms/" class={link}>Terms</a>
       <button type="button" onclick={askAgain} class={link}>Cookie settings</button>
       <a href="{SITE.github}/blob/main/LICENSE" class={link} rel="noopener">License</a>
