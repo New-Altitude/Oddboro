@@ -1728,10 +1728,18 @@ only there (127.0.0.1 and ::1 were refused, measured), so other machines on
 the network can reach it, and what keeps an Odd's commands off it is the
 deny list each run gets (`macAddresses`, item 9). Linux was not measured and
 gets no bind either. The owner's own Caddy listens where they
-set it. HTTPS uses Caddy's own authority; the Mac trusts it once,
+set it. HTTPS uses an authority the Mac trusts once,
 with the owner's password in the macOS dialog (Make it secure; Windows asks in
 its own dialog and adds it to the owner's list, with no admin), because a
-browser shows notifications only on a secure page. Firefox keeps its own trusted
+browser shows notifications only on a secure page. The owner's Caddy uses its
+own. The office's own Caddy uses the office's (`src/lib/server/authority.ts`):
+P-384, a root that may vouch for `local.oddboro.com` alone and whose key is
+dropped once it signs the intermediate, living 730 days. Caddy gets the root's
+certificate and the intermediate with its key (`ownCaddyfile`), signs 12-hour
+P-384 certificates with it and never renews it. An office set up on Caddy's
+built-in authority, or one whose authority has 30 days left, offers Make it
+secure again ("Trust it" while the old one still holds): one dialog trusts the
+new root and takes the old one off, then the office restarts Caddy on it. Firefox keeps its own trusted
 list, and the card says so to Firefox users. `npm run setup` opens the secure
 address when it answers and is trusted.
 

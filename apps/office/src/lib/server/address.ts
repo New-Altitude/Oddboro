@@ -18,10 +18,18 @@
 //   which needs nothing.
 //
 // HTTPS: a browser lets only a secure page show notifications, so the office
-// serves local.oddboro.com over HTTPS with a certificate from Caddy's own
-// authority. No public authority can vouch for a name that points at
-// 127.0.0.1. This Mac trusts that authority once, with the owner's password in
-// the macOS dialog. Until then the plain http:// address works.
+// serves local.oddboro.com over HTTPS with a certificate from an authority on
+// this Mac. No public authority can vouch for a name that points at
+// 127.0.0.1. The office's own Caddy uses the office's own authority
+// (authority.ts: P-384, no root key kept, and able to vouch for
+// local.oddboro.com alone); the owner's Caddy uses its own. This Mac trusts
+// that authority once, with the owner's password in the macOS dialog. Until
+// then the plain http:// address works.
+//
+// An office set up before its own authority existed, or one whose authority
+// is near its end, offers Make it secure again. That one dialog trusts the new
+// authority and stops trusting the one it replaces, and only then does Caddy
+// switch to it, so the address stays secure throughout.
 //
 // Linux works the same way, with three differences: the office's own Caddy
 // runs as a systemd user unit, the owner's password comes through pkexec's
@@ -36,7 +44,15 @@
 // some other services) often holds port 80, and then the office stays at its port.
 import { createHash } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs';
 import { request } from 'node:https';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -53,6 +69,7 @@ import {
   installService,
   powershell,
   probe,
+  restartService,
   type Probe,
   type System
 } from '@oddboro/ledger';
@@ -60,6 +77,7 @@ import { writeEnv } from '@oddboro/ledger/env';
 import { fixedError } from '@oddboro/ledger/errors';
 import { systemWords } from '@oddboro/ledger/system-words';
 import type { Address } from '#lib/address.ts';
+import { fresh, makeAuthority, thumbprint, type Authority } from './authority.ts';
 import { HOSTS } from './hosts.ts';
 
 const SECURE = HOSTS[0];
@@ -87,6 +105,39 @@ const OWN_ROOT = join(
 );
 /** A copy of the root certificate, taken from Caddy's admin API when its own file is out of reach. */
 const COPIED_ROOT = join(HOME, 'caddy', 'root.crt');
+/** The office's own authority, which its own Caddy signs with, and the next one while the owner has not trusted it. */
+const AUTHORITY = join(HOME, 'caddy', 'authority');
+const NEXT_AUTHORITY = join(HOME, 'caddy', 'authority-next');
+/** The authority's name in the Caddyfile. */
+const CA_ID = 'oddboro';
+const authorityFiles = (dir: string) => ({
+  root: join(dir, 'root.crt'),
+  intermediate: join(dir, 'intermediate.crt'),
+  key: join(dir, 'intermediate.key')
+});
+
+/** Write an authority's files, its key readable by this user alone, as Caddy keeps its own. */
+function writeAuthority(dir: string, a: Authority): void {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const f = authorityFiles(dir);
+  writeFileSync(f.root, a.root);
+  writeFileSync(f.intermediate, a.intermediate);
+  writeFileSync(f.key, a.key, { mode: 0o600 });
+}
+
+/** The office's own Caddy runs here, set up by this office. */
+const ownCaddy = () => process.env.OFFICE_ADDRESS === 'own' && existsSync(CADDYFILE);
+/** The office's own Caddy signs with the office's authority, not Caddy's built-in one. */
+const servesOwnAuthority = () =>
+  existsSync(CADDYFILE) && readFileSync(CADDYFILE, 'utf8').includes(`ca ${CA_ID}`);
+/** The office's own Caddy should move to a new authority: from Caddy's built-in one, or from one near its end. */
+function authorityDue(): boolean {
+  if (!ownCaddy()) return false;
+  if (!servesOwnAuthority()) return true;
+  const root = authorityFiles(AUTHORITY).root;
+  return !existsSync(root) || !fresh(readFileSync(root, 'utf8'));
+}
 /** The system's list of trusted authorities on Linux: Debian and Arch, then Fedora. */
 const LINUX_BUNDLES = ['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt'];
 
@@ -97,6 +148,10 @@ const LINUX_BUNDLES = ['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs
  * that Caddy's admin API for it and keeps a copy.
  */
 async function rootCert(): Promise<string | undefined> {
+  if (servesOwnAuthority()) {
+    const root = authorityFiles(AUTHORITY).root;
+    return existsSync(root) ? root : undefined;
+  }
   if (existsSync(OWN_ROOT)) return OWN_ROOT;
   const r = await admin('/pki/ca/local');
   const pem = r?.ok
@@ -196,9 +251,9 @@ function answersSecurely(name: string): Promise<boolean> {
   });
 }
 
-/** Whether this computer trusts Caddy's authority, so browsers accept its certificates. */
-async function trusted(): Promise<boolean> {
-  const root = await rootCert();
+/** Whether this computer trusts the authority at `root` (by default the one serving the office), so browsers accept its certificates. */
+async function trusted(root?: string): Promise<boolean> {
+  root ??= await rootCert();
   if (!root) return false;
   if (MAC) return succeeded(await probe('security', ['verify-cert', '-c', root], WAIT));
   // Trusted when the owner's or the computer's list of authorities holds it.
@@ -354,7 +409,8 @@ export async function address(): Promise<Address> {
       state: 'ready',
       url: `${secure ? 'https' : 'http'}://${name}`,
       secure,
-      canSecure: https && !secure && !!(await rootCert())
+      // Not yet trusted, or the office's own Caddy has a new authority to move to.
+      canSecure: https && (!secure || authorityDue()) && !!(await rootCert())
     };
   }
   const port = await port80();
@@ -410,11 +466,16 @@ async function download(): Promise<string> {
   return OWN_CADDY;
 }
 
+/** A path as one Caddyfile token: in quotes, with forward slashes, which Caddy takes on Windows too. */
+const caddyPath = (p: string) => `"${p.replaceAll('\\', '/')}"`;
+
 /**
- * The office's own Caddyfile on `system`. HTTPS from Caddy's own authority
- * for the real name, plain HTTP for both names so the address works before
- * this Mac trusts that authority. The owner trusts it from the card, so Caddy
- * does not ask on its own.
+ * The office's own Caddyfile on `system`. HTTPS from the office's own
+ * authority (the files in `authority`) for the real name, with a P-384 key,
+ * plain HTTP for both names so the address works before this Mac trusts that
+ * authority. The owner trusts it from the card, so Caddy does not ask on its
+ * own. Caddy is given the root's certificate alone, with no key, and the
+ * intermediate it signs with.
  *
  * Only on Windows does it listen on the loopback addresses alone, so the
  * firewall never asks the owner. On a Mac a process the owner runs can bind
@@ -424,7 +485,8 @@ async function download(): Promise<string> {
  * (`macAddresses` in sandbox.ts). Linux was not measured, so it gets no bind
  * either.
  */
-export function ownCaddyfile(system: System | undefined): string {
+export function ownCaddyfile(system: System | undefined, authority = AUTHORITY): string {
+  const f = authorityFiles(authority);
   return [
     '# Written by the office: its address on this Mac.',
     '{',
@@ -432,10 +494,27 @@ export function ownCaddyfile(system: System | undefined): string {
     '\tpersist_config off',
     '\tskip_install_trust',
     ...(system === 'windows' ? ['\tdefault_bind 127.0.0.1 [::1]'] : []),
+    '\tpki {',
+    `\t\tca ${CA_ID} {`,
+    '\t\t\tname Oddboro',
+    `\t\t\troot {`,
+    `\t\t\t\tcert ${caddyPath(f.root)}`,
+    '\t\t\t}',
+    '\t\t\tintermediate {',
+    `\t\t\t\tcert ${caddyPath(f.intermediate)}`,
+    `\t\t\t\tkey ${caddyPath(f.key)}`,
+    '\t\t\t}',
+    '\t\t}',
+    '\t}',
     '}',
     '',
     `${SECURE} {`,
-    '\ttls internal',
+    '\ttls {',
+    '\t\tissuer internal {',
+    `\t\t\tca ${CA_ID}`,
+    '\t\t}',
+    '\t\tkey_type p384',
+    '\t}',
     `\treverse_proxy ${UPSTREAM}`,
     '}',
     '',
@@ -450,6 +529,9 @@ export function ownCaddyfile(system: System | undefined): string {
 async function startOwn(): Promise<void> {
   const caddy = (await caddyBinary()) ?? (await download());
   mkdirSync(join(HOME, 'caddy'), { recursive: true });
+  const root = authorityFiles(AUTHORITY).root;
+  if (!existsSync(root) || !fresh(readFileSync(root, 'utf8')))
+    writeAuthority(AUTHORITY, makeAuthority());
   writeFileSync(CADDYFILE, ownCaddyfile(SYSTEM));
   const started = await installService({
     label: LABEL,
@@ -530,6 +612,7 @@ export async function setUpAddress(): Promise<Address> {
   if (now.state === 'own') {
     await startOwn();
     writeEnv({ OFFICE_ADDRESS: 'own' });
+    process.env.OFFICE_ADDRESS = 'own';
   } else if (now.state === 'shared') {
     await addShared();
     writeEnv({ OFFICE_ADDRESS: 'shared' });
@@ -545,12 +628,15 @@ export async function setUpAddress(): Promise<Address> {
 const quote = (p: string) => `'${p.replaceAll("'", "'\\''")}'`;
 
 /**
- * Each system's way to trust the root certificate at `root`. Each asks the
- * owner in the system's own dialog, so its window must show.
+ * Each system's way to trust the root certificate at `root`, first ceasing to
+ * trust each one in `retire` (the authority it replaces). Each asks the owner
+ * in the system's own dialog, so its window must show.
  */
-const TRUST_ROOT: Record<System, (root: string) => Promise<Probe>> = {
-  // macOS asks for the owner's password in its own dialog.
-  mac: (root) =>
+const TRUST_ROOT: Record<System, (root: string, retire: string[]) => Promise<Probe>> = {
+  // macOS asks for the owner's password in its own dialog, once for all of it.
+  // A retired root comes off the admin trust list and out of the keychain;
+  // one already gone changes nothing.
+  mac: (root, retire) =>
     probe(
       'osascript',
       [
@@ -560,38 +646,73 @@ const TRUST_ROOT: Record<System, (root: string) => Promise<Probe>> = {
         'do shell script (item 1 of argv) with prompt "Oddboro wants to trust its own certificate, so your browser opens the office securely." with administrator privileges',
         '-e',
         'end run',
-        `security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ${quote(root)}`
+        [
+          ...retire.map(
+            (r) =>
+              `security remove-trusted-cert -d ${quote(r)} 2>/dev/null; security delete-certificate -Z ${thumbprint(readFileSync(r, 'utf8'))} /Library/Keychains/System.keychain 2>/dev/null; `
+          ),
+          `security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ${quote(root)}`
+        ].join('')
       ],
       WAIT
     ),
   // pkexec shows the desktop's own password dialog. p11-kit's trust (Arch,
-  // Fedora) adds it to the system list; Debian and Ubuntu use update-ca-certificates.
-  linux: (root) =>
+  // Fedora) adds it to the system list; Debian and Ubuntu use
+  // update-ca-certificates, where the new file takes the old one's name.
+  linux: (root, retire) =>
     probe(
       'pkexec',
       [
         'sh',
         '-c',
-        `if command -v trust >/dev/null; then trust anchor --store ${quote(root)}; else cp ${quote(root)} /usr/local/share/ca-certificates/oddboro-caddy.crt && update-ca-certificates; fi`
+        `if command -v trust >/dev/null; then ${retire.map((r) => `trust anchor --remove ${quote(r)} 2>/dev/null; `).join('')}trust anchor --store ${quote(root)}; else cp ${quote(root)} /usr/local/share/ca-certificates/oddboro-caddy.crt && update-ca-certificates; fi`
       ],
       WAIT
     ),
   // Windows adds it to the owner's own list after its own dialog asks them,
-  // with no admin. That dialog is certutil's window, so it is not hidden.
-  windows: (root) =>
-    probe('certutil.exe', ['-user', '-addstore', 'Root', root], { ...WAIT, showWindow: true })
+  // with no admin, and asks again for each one it takes off. That dialog is
+  // certutil's window, so it is not hidden.
+  windows: async (root, retire) => {
+    const shown = { ...WAIT, showWindow: true } as const;
+    for (const r of retire)
+      await probe(
+        'certutil.exe',
+        ['-user', '-delstore', 'Root', thumbprint(readFileSync(r, 'utf8'))],
+        shown
+      );
+    return probe('certutil.exe', ['-user', '-addstore', 'Root', root], shown);
+  }
 };
 
 /**
- * Trust Caddy's authority on this computer, so browsers accept the office's
- * certificate. The system asks the owner in its own dialog. A system the
- * office does not know has no way to, so nothing runs there.
+ * Trust the authority serving the office on this computer, so browsers accept
+ * the office's certificate. The system asks the owner in its own dialog. A
+ * system the office does not know has no way to, so nothing runs there.
+ *
+ * When the office's own Caddy has a new authority to move to (`authorityDue`),
+ * the dialog trusts the new one and stops trusting the one it replaces, and
+ * only then does Caddy restart on it.
  */
 export async function secureAddress(): Promise<Address> {
+  const system = currentSystem();
+  if (authorityDue()) {
+    writeAuthority(NEXT_AUTHORITY, makeAuthority());
+    const old = servesOwnAuthority() ? authorityFiles(AUTHORITY).root : OWN_ROOT;
+    const retire = existsSync(old) && (await trusted(old)) ? [old] : [];
+    const root = authorityFiles(NEXT_AUTHORITY).root;
+    if (!system || !succeeded(await TRUST_ROOT[system](root, retire)))
+      throw fixedError(systemWords(system).trustFailed);
+    rmSync(AUTHORITY, { recursive: true, force: true });
+    renameSync(NEXT_AUTHORITY, AUTHORITY);
+    writeFileSync(CADDYFILE, ownCaddyfile(SYSTEM));
+    await restartService(LABEL);
+    for (let i = 0; i < 20 && !(await answersSecurely(SECURE)); i++)
+      await new Promise((r) => setTimeout(r, 500));
+    return address();
+  }
   const root = await rootCert();
   if (!root) throw fixedError('Caddy has not made its certificate yet. Try again in a moment.');
-  const system = currentSystem();
-  if (!system || !succeeded(await TRUST_ROOT[system](root)))
+  if (!system || !succeeded(await TRUST_ROOT[system](root, [])))
     throw fixedError(systemWords(system).trustFailed);
   return address();
 }
