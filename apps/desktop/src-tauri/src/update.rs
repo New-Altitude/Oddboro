@@ -25,6 +25,9 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::server;
 
+mod signer;
+use signer::Signer;
+
 /// A line the server writes to its stdout when the owner presses Check now.
 pub const CHECK_LINE: &str = "oddboro:update-check";
 /// Only a release build updates. A debug build is not in a bundle to replace.
@@ -95,7 +98,9 @@ fn check_and_hand_over(w: &Watch, checks: &Receiver<()>) {
     let found = check(&w.app).and_then(|found| match found {
         Some(update) => {
             server::note(&w.log, &format!("downloading {}", update.version));
-            download(&update).map(|bytes| Some((update, bytes)))
+            let bytes = download(&update)?;
+            same_signer(&w.log, &bytes)?;
+            Ok(Some((update, bytes)))
         }
         None => Ok(None),
     });
@@ -188,6 +193,24 @@ fn check(app: &AppHandle) -> Result<Option<Update>, String> {
 /// Downloads the update and checks its signature against the key in the app.
 fn download(update: &Update) -> Result<Vec<u8>, String> {
     tauri::async_runtime::block_on(update.download(|_, _| {}, || {})).map_err(|e| e.to_string())
+}
+
+/// Whether the downloaded update carries the system's signature of this
+/// app's own developer (`signer.rs`). An app with none of its own to compare,
+/// such as a local build or any AppImage, says so in the log and goes on.
+fn same_signer(log: &Path, bytes: &[u8]) -> Result<(), String> {
+    let found = match signer::running_app() {
+        Some(app) => signer::check(&app, bytes)?,
+        None => Signer::Unsigned,
+    };
+    server::note(
+        log,
+        match found {
+            Signer::Same => "the update is signed by this app's developer",
+            Signer::Unsigned => "this app has no system signature to compare the update's with",
+        },
+    );
+    Ok(())
 }
 
 /// Checks the signature again and replaces this app's bundle with the new one.
