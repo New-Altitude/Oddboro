@@ -245,5 +245,12 @@ export const OUTBOUND: readonly Outbound[] = [
     sends:
       "The shell's error reports, carrying only what this file lets through, with the New Altitude sign-in as a bearer token on those to the relay.",
     yes: "The owner's Diagnostics switch in Setup. With no answer, nothing is sent."
+  },
+  {
+    file: 'apps/desktop/src-tauri/src/tls.rs',
+    calls: 1,
+    to: "Cloudflare's post-quantum test page, pq.cloudflareresearch.com, from a test only, never from the app.",
+    sends: 'A plain request for the page, to see which key exchange the connection used.',
+    yes: 'A developer who runs the ignored test by hand.'
   }
 ];
