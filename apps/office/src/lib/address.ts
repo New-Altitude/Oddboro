@@ -9,7 +9,11 @@ export type Address = { host: string; port: number } & (
       url: string;
       /** Served over HTTPS with a certificate this computer trusts. */
       secure: boolean;
-      /** Served over HTTPS, waiting only for this computer to trust Caddy's authority. */
+      /**
+       * Served over HTTPS, waiting only for this computer to trust Caddy's
+       * authority, or (with `secure`) for it to trust the new authority the
+       * office's own Caddy moves to.
+       */
       canSecure: boolean;
     }
   | { state: 'own'; installed: boolean }

@@ -163,7 +163,10 @@
         <span class="min-w-0 flex-1">
           {shownAddress(addr)}
           <span class="block text-xs text-muted">
-            {#if addr.state === 'ready' && addr.secure}
+            {#if addr.state === 'ready' && addr.secure && addr.canSecure}
+              A new certificate is ready for this address. Trust it once and the office stops
+              trusting the old one. {words.trustAsks}
+            {:else if addr.state === 'ready' && addr.secure}
               The office's address on {thisComputer}, secure. No port to remember.
             {:else if addr.state === 'ready' && addr.canSecure}
               Make it secure so your browser can show notifications. {words.trustAsks}
@@ -187,7 +190,7 @@
         {#if addr.state === 'ready'}
           {#if addr.canSecure}
             <button class="btn" disabled={addrBusy} onclick={() => setUpAddress('secure')}
-              >{addrBusy ? words.trustWaiting : 'Make it secure'}</button
+              >{addrBusy ? words.trustWaiting : addr.secure ? 'Trust it' : 'Make it secure'}</button
             >
           {:else if here === addr.url}
             <span class="text-xs text-moss">✓ {addr.secure ? 'Secure' : 'On'}</span>
