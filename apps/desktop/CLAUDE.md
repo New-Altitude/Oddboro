@@ -302,6 +302,11 @@ them with `tauri-plugin-updater`, in release builds only.
   the line protocol it asks with.
 - `src-tauri/src/update.rs`. Checking, downloading and installing updates,
   and asking the server when.
+- `src-tauri/src/tls.rs`. The TLS every internet request of the shell uses:
+  rustls on AWS-LC, which offers the post-quantum key exchange
+  X25519MLKEM768 first. `main` installs it before anything else, since the
+  updater falls back to ring, which has none. An ignored test checks a real
+  connection: `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml -- --ignored post_quantum`.
 - `src-tauri/tauri.conf.json`. The app, with no sidecar or resources, so
   `cargo check` and `cargo clippy` work before anything is staged.
 - `src-tauri/tauri.bundle.conf.json`. Adds `externalBin` and the
@@ -402,8 +407,8 @@ lockfile-only update, so run it by hand for one that should ship. Six jobs:
 4. `windows`, once on x64 (`windows-latest`) and once on arm64
    (`windows-11-arm`), installs Rust where the runner lacks it, on arm64
    names the Windows SDK's `rc.exe` and Visual Studio's clang (the registry
-   points Rust's build at a Windows Kits folder without `rc.exe`, and ring
-   needs clang there), and runs
+   points Rust's build at a Windows Kits folder without `rc.exe`, and ring and
+   AWS-LC need clang there), and runs
    `release.ts`: the installer, its signature, a copy under the site's name,
    and a `latest.json` for `windows-x86_64` or `windows-aarch64`. The app,
    the installer and its uninstaller are signed through Azure Artifact

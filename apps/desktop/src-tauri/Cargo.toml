@@ -27,9 +27,12 @@ sentry = { version = "=0.49.5", default-features = false, features = [
   "reqwest",
   "rustls-no-provider",
 ] }
-rustls = { version = "=0.23.46", default-features = false, features = ["ring"] }
+# The process's TLS provider (src/tls.rs): AWS-LC, for the post-quantum key
+# exchange X25519MLKEM768, offered first. Its `prebuilt-nasm` covers x64
+# Windows without NASM installed.
+rustls = { version = "=0.23.46", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 # HMAC-SHA256 for the office's proof that it holds the app's key (src/key.rs).
-# The same ring rustls already builds; no default features.
+# The same ring the updater's own rustls builds; no default features.
 ring = { version = "=0.17.14", default-features = false }
 # The crate sentry already sends with, named so a report to New Altitude can
 # carry the sign-in's token as a header. No features of its own: it builds

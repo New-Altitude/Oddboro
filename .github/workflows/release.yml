@@ -301,8 +301,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
 
       # On arm64 Windows the registry sends Rust's build to a Windows Kits
-      # folder with no rc.exe, which puts the icon in the app, and ring's C
-      # code needs clang. Name both where the runner has them.
+      # folder with no rc.exe, which puts the icon in the app, and the C code
+      # of ring and AWS-LC needs clang. Name both where the runner has them.
       - name: Point the build at the SDK's tools
         if: matrix.arch == 'arm64'
         run: |

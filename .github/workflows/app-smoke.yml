@@ -127,7 +127,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
 
       # As in release.yml: on arm64 Windows, rc.exe for the icon and clang for
-      # ring's C code are where the build does not look.
+      # the C code of ring and AWS-LC are where the build does not look.
       - name: Point the build at the SDK's tools
         if: matrix.arch == 'arm64' && runner.os == 'Windows'
         run: |
