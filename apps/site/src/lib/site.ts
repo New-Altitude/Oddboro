@@ -40,5 +40,6 @@ export const PAGES = [
   '/connectors/aws-build/',
   '/info/folder-sharing/',
   '/privacy/',
+  '/privacy/audit/',
   '/terms/'
 ] as const;

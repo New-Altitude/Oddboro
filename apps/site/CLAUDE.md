@@ -39,6 +39,16 @@ office's folder warning's More info (`FolderWarning.svelte`): which folders
 the office refuses, which warn, and why. Its words follow `checkFolder` in
 the ledger, and change with it.
 
+## The privacy audit
+
+`/privacy/audit/` says what the Oddboro app sends off the owner's computer,
+its grade and what is still open, in plain words. It renders from
+`src/content/info/privacy-audit.md` through `LegalDoc.svelte` with "Privacy"
+over the title, and the footer links it. Its words follow
+`docs/privacy-audit.md`, which holds the method and the file references, and
+a change that adds or removes an outbound call, an ID or a report field
+updates both (the 2026-12-04 site ruling). It names no outside audit.
+
 ## Connector guides
 
 `/connectors/<name>/` walks the owner through giving an Odd one outside
@@ -341,7 +351,7 @@ src/lib/motion/              The motion helpers above.
 src/lib/hero/                Hero.svelte, HeadlineOdd.svelte, choreo.ts, scene.json.
 src/lib/server/legal.ts      Renders src/content/legal/*.md with markdown-it at prerender.
 src/content/legal/           privacy.md and terms.md. The legal writer owns these.
-src/routes/                  /, /releases/, /connectors/open-brain/, /connectors/aws-*/, /privacy/, /terms/, /sitemap.xml. +layout.ts prerenders everything.
+src/routes/                  /, /releases/, /connectors/open-brain/, /connectors/aws-*/, /info/folder-sharing/, /privacy/, /privacy/audit/, /terms/, /sitemap.xml. +layout.ts prerenders everything.
 static/                      logo.png (favicon, header, footer, from `npm run mark -w @oddboro/sprites`), share.png (the link preview, from `npm run art`), robots.txt, art/ (night) and art/day/.
 ```
 
