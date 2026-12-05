@@ -325,8 +325,11 @@ export function settle(r: Model, threadId: number | null): void {
     .sort((a, b) => b.doneAt! - a.doneAt! || b.id - a.id)[0];
   t.holder = pending?.staffId ?? t.hub;
   if (pending || t.park.on !== 'none' || !last || raisedOpen(r, t.id)) return;
+  // A run that ended waiting with nothing raised waits on nothing, so its thread ends as done
+  // rather than staying under way for good (NEW-1705).
   if (last.outcome === 'waiting') {
-    meet('a thread kept open only because its last run ended waiting');
+    meet('a thread whose last run waited on nothing ended done');
+    t.status = 'done';
     return;
   }
   meet('a thread ended');

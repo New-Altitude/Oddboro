@@ -983,7 +983,7 @@ const CASES: Record<keyof typeof RULE, string[]> = {
     'a chat answer joining a pick-up, which takes its card',
     'a task answered in chat going back to work, with no card'
   ],
-  settled: ['a thread ended', 'a thread kept open only because its last run ended waiting'],
+  settled: ['a thread ended', 'a thread whose last run waited on nothing ended done'],
   stoppedFinal: [
     'a hand-off on stopped work',
     'words for stopped work',
