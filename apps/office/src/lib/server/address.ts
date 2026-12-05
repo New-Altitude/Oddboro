@@ -673,19 +673,14 @@ const TRUST_ROOT: Record<System, (root: string, retire: string[]) => Promise<Pro
   // with no admin, and asks again for each one it takes off. That dialog is
   // certutil's window, so it is not hidden.
   windows: async (root, retire) => {
+    const shown = { ...WAIT, showWindow: true } as const;
     for (const r of retire)
       await probe(
         'certutil.exe',
         ['-user', '-delstore', 'Root', thumbprint(readFileSync(r, 'utf8'))],
-        {
-          ...WAIT,
-          showWindow: true
-        }
+        shown
       );
-    return probe('certutil.exe', ['-user', '-addstore', 'Root', root], {
-      ...WAIT,
-      showWindow: true
-    });
+    return probe('certutil.exe', ['-user', '-addstore', 'Root', root], shown);
   }
 };
 

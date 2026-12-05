@@ -18,7 +18,7 @@ const CHILD_PROCESS = new Set(['node:child_process', 'child_process']);
  */
 const SHOWS_WINDOW: Record<string, string> = {
   'apps/office/src/lib/server/address.ts TRUST_ROOT.windows':
-    "certutil's dialog asks the owner to trust the office's certificate, so it must show.",
+    "certutil's dialog asks the owner to trust the office's certificate, or to stop trusting the one it replaces, so it must show.",
   'packages/ledger/src/platform.ts openUrl':
     'A hidden opener on Windows can open the browser hidden too.'
 };
