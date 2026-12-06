@@ -255,7 +255,14 @@ them with `tauri-plugin-updater`, in release builds only.
    or an Odd asked to in the owner's chat).
 3. It downloads a new version in
    the background and checks its signature against the public key in
-   `tauri.conf.json`, then `POST`s `{ version, notes }` to
+   `tauri.conf.json`. Then the system's own signature (`update/signer.rs`):
+   on a Mac the new `.app` must pass `codesign --verify --deep --strict`
+   against the running app's designated requirement (bundle id and Developer
+   ID team) and `spctl --assess`; on Windows the installer's Authenticode
+   signature must be valid and name the running app's publisher. A running
+   app without such a signature (a local or pull request build) skips this
+   and logs it, and Linux, whose AppImage has none, always does. A failed
+   check is a failed update check. Then it `POST`s `{ version, notes }` to
    `http://127.0.0.1:<port>/api/update` with the app's key in the header
    `X-Oddboro-Key`. A check that finds nothing posts
    `{ checked: true }`; one that fails posts `{ failed }`.
@@ -301,7 +308,8 @@ them with `tauri-plugin-updater`, in release builds only.
 - `src-tauri/src/secrets.rs`. The office's secrets in the Mac's Keychain, and
   the line protocol it asks with.
 - `src-tauri/src/update.rs`. Checking, downloading and installing updates,
-  and asking the server when.
+  and asking the server when. `src-tauri/src/update/signer.rs` checks a
+  downloaded update's system signature against the running app's.
 - `src-tauri/tauri.conf.json`. The app, with no sidecar or resources, so
   `cargo check` and `cargo clippy` work before anything is staged.
 - `src-tauri/tauri.bundle.conf.json`. Adds `externalBin` and the
