@@ -12,6 +12,7 @@ backlog. Read a doc's status before acting on it: **proposed** (not agreed),
 - `architecture.md`. **Built.** The picture: the parts, one function per job, and where each new kind of thing starts and which check catches a missed place.
 - `project-sessions.md`. **Built.** Native Codex and Claude Code sessions: start or attach, permissions, and recovery.
 - `chat-update-boundaries.md`. **Built.** Update status and owner controls in chat, and the limits on untrusted instructions.
+- `privacy-audit.md`. **Built.** What the app sends off the owner's computer, graded A to F: the method, the findings and what is still open. oddboro.com/privacy/audit/ says the same in plain words.
 
 ## Later
 

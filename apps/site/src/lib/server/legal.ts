@@ -1,7 +1,8 @@
 // Renders a document from src/content/<folder>/<name>.md at prerender: the
 // body as HTML, a table of contents from its ## headings, and its title from
 // the first # heading. The legal writer owns the files in legal/; info/
-// holds the pages the office links to, such as why some folders warn.
+// holds the pages the office links to, such as why some folders warn, and
+// the privacy audit.
 import MarkdownIt from 'markdown-it';
 
 const files = import.meta.glob('/src/content/*/*.md', {
@@ -28,7 +29,7 @@ export const legal = (name: 'privacy' | 'terms', fallbackTitle: string): LegalDo
   markdownDoc(`legal/${name}`, fallbackTitle);
 
 /** A page the office links to, from src/content/info/<name>.md. */
-export const info = (name: 'folder-sharing', fallbackTitle: string): LegalDoc =>
+export const info = (name: 'folder-sharing' | 'privacy-audit', fallbackTitle: string): LegalDoc =>
   markdownDoc(`info/${name}`, fallbackTitle);
 
 function markdownDoc(name: string, fallbackTitle: string): LegalDoc {
