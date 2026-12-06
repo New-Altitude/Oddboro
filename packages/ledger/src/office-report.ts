@@ -57,21 +57,33 @@ export function reportPart<S extends Entry>(
     }
   };
   if (size(own) <= limit) return own;
-  const pages = runPages(entry.runs, limit - size({ ...own, staff: [{ ...entry, runs: [] }] }));
+  // The page's own note counts too, at its longest: one that points to a
+  // next page, with as many pages as there are runs.
+  const most = entry.runs.length;
+  const room =
+    limit -
+    size({ ...own, staff: [{ ...entry, runs: [] }] }) -
+    size(pageOf(entry.name, most, most + 1));
+  const pages = runPages(entry.runs, room);
   const n = Math.min(Math.max(page, 1), pages.length);
   return {
     ...own,
     staff: [{ ...entry, runs: pages[n - 1] }],
-    page: {
-      n,
-      of: pages.length,
-      note:
-        n < pages.length
-          ? `${entry.name}'s runs fill ${pages.length} pages, oldest first. Call office_report again with the same odd and hours, and page ${n + 1}, for the next.`
-          : `This is the last page of ${entry.name}'s runs.`
-    }
+    ...pageOf(entry.name, n, pages.length)
   };
 }
+
+/** Which page of an Odd's runs this is, and how to ask for the next. */
+const pageOf = (name: string, n: number, of: number) => ({
+  page: {
+    n,
+    of,
+    note:
+      n < of
+        ? `${name}'s runs fill ${of} pages, oldest first. Call office_report again with the same odd and hours, and page ${n + 1}, for the next.`
+        : `This is the last page of ${name}'s runs.`
+  }
+});
 
 /**
  * Each Odd in a line or two: its jobs, and how many runs, asks and tasks it
