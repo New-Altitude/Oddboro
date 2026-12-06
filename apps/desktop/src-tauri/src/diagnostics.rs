@@ -211,10 +211,10 @@ impl Diagnostics {
             .name("oddboro-report".into())
             .spawn(move || {
                 // `rustls-no-provider` leaves the crypto provider to the
-                // process. The updater installs ring only when it checks, so
-                // it may be there already, which is fine. A client is built
+                // process. `main` installs it first thing, but a report may
+                // come from the panic hook before that. A client is built
                 // only with one installed.
-                let _ = rustls::crypto::ring::default_provider().install_default();
+                crate::tls::install();
                 options.transport = match sign_in {
                     None => Some(Arc::new(DefaultTransportFactory)),
                     Some(read) => {

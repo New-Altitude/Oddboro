@@ -11,6 +11,7 @@ mod host;
 mod key;
 mod secrets;
 mod server;
+mod tls;
 mod update;
 
 use std::path::PathBuf;
@@ -52,6 +53,8 @@ mod exit {
 }
 
 fn main() {
+    // Before anything can make a request: post-quantum TLS (`tls.rs`).
+    tls::install();
     // A version the updater just installed waits for the one it replaced.
     update::wait_for_old();
     let diagnostics = Diagnostics::find().map(Arc::new);
