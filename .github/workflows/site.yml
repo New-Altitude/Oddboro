@@ -2,6 +2,11 @@
 # runs every test on a Mac, Linux and Windows. This runs what such a change
 # can break instead, on Linux only: the lint guards, prettier, and the site's
 # lint, types and build. A change that also touches the app runs both.
+#
+# On a push to main it can also put the site live at oddboro.com, but only
+# while the repository variable SITE_DEPLOY is `on`. Until then the deploy
+# job is skipped and the site is deployed by hand. How to turn it on is in
+# apps/site/CLAUDE.md, "Hosting".
 name: Site and docs
 
 on:
@@ -15,7 +20,9 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch replaces a run still going.
+# A newer push to the same branch replaces a run still going. That includes a
+# deploy: Cloudflare keeps the live site until a new one is fully uploaded,
+# and the newer run deploys the newer main.
 concurrency:
   group: site-${{ github.ref }}
   cancel-in-progress: true
@@ -43,3 +50,42 @@ jobs:
       # The site's build needs the sprites and the world built first, which
       # turbo does through each task's ^build.
       - run: npx turbo run lint check-types build --filter=@oddboro/site
+
+      # The build just checked is the one the deploy puts live.
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && vars.SITE_DEPLOY == 'on'
+        with:
+          name: site
+          path: apps/site/build/
+          if-no-files-found: error
+
+  deploy:
+    needs: site
+    if: github.event_name == 'push' && vars.SITE_DEPLOY == 'on'
+    runs-on: ubuntu-24.04
+    # The Cloudflare token lives in the site environment, which only main may
+    # use, so a run from any other branch never sees it.
+    environment: site
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # For the wrangler the lockfile pins, the one `npm run deploy` uses.
+      - run: npm ci --no-audit --no-fund
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: apps/site/build/
+
+      - name: Put the site live
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy

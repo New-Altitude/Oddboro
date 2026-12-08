@@ -350,7 +350,21 @@ static/                      logo.png (favicon, header, footer, from `npm run ma
 Cloudflare serves the site at oddboro.com: a Worker with static assets, named
 `oddboro-site`, set up in `wrangler.jsonc`. `npm run deploy -w @oddboro/site`
 builds and uploads it; it needs `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` in the environment. The other domains (oddboro.ai,
+`CLOUDFLARE_ACCOUNT_ID` in the environment.
+
+`.github/workflows/site.yml` can deploy instead, after its checks pass on a
+push to main that changes the site or the docs. It does nothing until the
+repository variable `SITE_DEPLOY` is `on`. To turn it on, a repo admin:
+
+1. Makes a Cloudflare API token that can edit Workers on Oddboro's account.
+2. Makes a GitHub environment named `site`, limited to the `main` branch.
+3. Adds the token to it as the secret `CLOUDFLARE_API_TOKEN`, and the
+   account's ID as the variable `CLOUDFLARE_ACCOUNT_ID`.
+4. Sets the repository variable `SITE_DEPLOY` to `on`.
+
+Make the environment before step 4: a job that names an environment that does
+not exist makes one with no branch limit. Any other value of `SITE_DEPLOY`, or
+none, turns it off again. The other domains (oddboro.ai,
 oddborough.com, oddborro.com, oddsboro.com, and every `www`) redirect to
 https://oddboro.com with a 301 that keeps the path, from a redirect rule on each
 zone. Every zone sends HTTP to HTTPS and needs TLS 1.2 or later.
